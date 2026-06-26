@@ -1,8 +1,9 @@
 import { MarkdownTextSplitter } from "@langchain/textsplitters";
 import { readFileSync, writeFileSync } from "fs";
-import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import path from "path";
 import "dotenv/config";
+import { OllamaEmbeddings } from "@langchain/ollama";
+
 const rootDir = process.cwd();
 const markdownContent = readFileSync(
   path.join(rootDir, "data", "CX_30_2023-5_8ND6TW24E_202404_Edition1.md"),
@@ -15,21 +16,20 @@ const splitter = new MarkdownTextSplitter({
 // 拆分 Markdown 文件
 const chunks = await splitter.splitText(markdownContent);
 console.log(`🎉 成功切分！共生成 ${chunks.length} 個區塊。`);
-console.log("⏳ 正在初始化 Gemini Embedding 模型...");
-const embeddings = new GoogleGenerativeAIEmbeddings({
-  modelName: "gemini-embedding-2",
-  apiKey: process.env.GEMINI_API_KEY!,
+console.log("⏳ 正在初始化模型...");
+const embeddings = new OllamaEmbeddings({
+  model: "qwen3-embedding:4b",
+  baseUrl: "http://localhost:11434",
 });
-console.log("⏳ 正在呼叫 Gemini API 進行批量向量化...");
-const vectors = await embeddings.embedDocuments(chunks);
+const res = await embeddings.embedDocuments(chunks);
+console.log("向量化完成, 維度:", res?.[0]?.length);
 const headings = getHeadingsMap(markdownContent);
 const qdrantPoints = chunks.map((content, index) => {
   const sectionTitle = findSectionTitle(content, markdownContent, headings);
   return {
-    id: index + 1, // Qdrant 的 ID 必須是數字 (int) 或 UUID 字串
-    vector: vectors[index], // 這裡放 1536 維度的向量
+    id: index + 1,
+    vector: res[index],
     payload: {
-      // 這裡放你的元數據（真正的內文）
       content: content,
       source: "CX_30_Manual",
       sectionTitle: sectionTitle,
